@@ -40,25 +40,43 @@ The second command defaults to the desktop's Tailscale IPv4. If you are using Wi
 bash voice-server/run.sh 192.168.x.x
 ```
 
-The script prints the base URL and a random private speech token. Keep the terminal open while using neural voice. On the phone tap **Voice / style**, choose **Neural LAN**, enter the displayed URL and token, select a voice (`af_heart` is a warm feminine voice, `am_michael` a masculine voice), adjust the pace, and tap **Preview selected voice**. Save. For offline Android voice, choose **Android**, select an installed offline voice, and preview.
+The script prints the base URL and a random private speech token. Keep the terminal open while using neural voice. To keep it running without a terminal, install the systemd user service instead:
+
+```bash
+bash voice-server/install-service.sh 192.168.x.x
+```
+
+Without an argument the script uses the desktop's Tailscale IPv4. It writes `~/.local/share/nest-voice/voice.env`, installs `nest-voice.service` under `~/.config/systemd/user/`, starts it, and prints the URL and token. Check it with `systemctl --user status nest-voice` and read logs with `journalctl --user -u nest-voice`. The server handles concurrent requests with a fixed worker pool (default 2, set `--workers 1` to `8`). A busy synthesis does not block `/health` or a second request.
+
+On the phone tap **Voice / style**, choose **Neural LAN**, enter the displayed URL and token, select a voice (`af_heart` is a warm feminine voice, `am_michael` a masculine voice), adjust the pace, and tap **Preview selected voice**. Save. For offline Android voice, choose **Android**, select an installed offline voice, and preview.
 
 The server binds only the exact private IPv4 selected, requires a separate bearer token, limits request length and allowed voices, does not log prompt text, and does not retain generated files. It uses an explicit local `/v1/audio/speech` request with WAV output. Android temporarily caches audio in private storage and removes it after playback/cancel and at next app start. On ordinary Wi-Fi use only a trusted network or a properly configured HTTPS reverse proxy; Tailscale is recommended. Do not expose the server to the internet. The included server has no speech recognition endpoint, admin operations, or tools. The app has no background microphone listening.
 
 ## Architecture
 
-- `src/com/nest/companion/MainActivity.java`: native UI, Canvas face, voice/style preferences and review-before-send on-device recognition, conversation and playback lifecycle.
+- `app/src/main/java/com/nest/companion/MainActivity.java`: native UI, Canvas face, voice/style preferences and review-before-send on-device recognition, conversation and playback lifecycle.
 - `ApiClient.java`: actual OpenAI-compatible private network models/chat and speech endpoints; SSE, cancellation, bounded reads, error handling, no redirects to cloud.
 - `SecretStore.java`: Android Keystore-backed encryption for provider and speech tokens.
-- `voice-server/server.py`: standalone authenticated Kokoro ONNX speech adapter, `setup.sh` verifies SHA-256 of model files, `run.sh` binds private address.
+- `app/src/main/res/xml/network_security_config.xml`: cleartext HTTP allowlist. HTTPS works for every host; unencrypted HTTP works only for the IP addresses listed in this file.
+- `voice-server/server.py`: standalone authenticated Kokoro ONNX speech adapter with a limited worker pool, `setup.sh` verifies SHA-256 of model files, `run.sh` binds private address, `install-service.sh` and `nest-voice.service` run it as a systemd user service.
 
 No embedded web UI, automatic shell execution, camera streams, or manipulative autonomous actions. Session transcript is currently in memory only; settings and secured credentials persist. Changing provider clears chat context. Camera vision, memory, reminders, and independently approved Tim's MCP Bridge / optional dock workflows remain planned, not implemented.
 
 ## Build and tests
 
-Install a JDK or Eclipse ECJ, Android SDK platform 34 and build-tools 34.0.0, zip, and a private signing keystore with alias `nest`. Set `ANDROID_SDK_ROOT`, `NEST_KEYSTORE`, `NEST_KEYSTORE_PASSWORD`, optionally `NEST_KEY_PASSWORD`; run `./build.sh`. The preview signing key is not included in the repository. Never commit keys or credentials. Use your existing signing identity to distribute upgrades.
+This is a standard Gradle Android project. Use JDK 17 and an Android SDK with platform 35 (set `ANDROID_HOME` or `ANDROID_SDK_ROOT`).
 
-- `tests/com/nest/companion/ApiTest.java` verifies model lists, actual expected chat and speech request paths/payloads, bearer headers, streaming boundaries, failures, cancellation, and private endpoint validation using JVM-controlled HTTP fixtures (external org.json 20240303 tested). 65 assertions passed.
-- Run `cd voice-server && python3 -m unittest -v test_server.py` for local HTTP/auth and validation fixture tests; both passed. `setup.sh` runs actual neural synthesis as a separate self-test. Real Kokoro 0.7.0 HTTP synthesis on CPU also produced a valid 24 kHz WAV in the development environment; this is not a measurement on the TCL or your PC.
+```bash
+./gradlew :app:assembleDebug          # debug APK in app/build/outputs/apk/debug/
+./gradlew :app:testDebugUnitTest      # ApiClient tests
+```
+
+For a signed release, set `NEST_KEYSTORE` (a keystore whose key alias is `nest`), `NEST_KEYSTORE_PASSWORD` and optionally `NEST_KEY_PASSWORD`, then run `./gradlew :app:assembleRelease`. The preview signing key is not included in the repository. Never commit keys or credentials. Use your existing signing identity to distribute upgrades. GitHub Actions (`.github/workflows/ci.yml`) builds the debug APK, runs the Android unit tests and runs the voice server tests on every push and pull request.
+
+**Cleartext HTTP allowlist:** Android's network security config cannot match IP ranges, so the app denies unencrypted HTTP by default and permits it only for the hosts listed in `app/src/main/res/xml/network_security_config.xml`. The file ships with the example address `192.168.1.100`. Before you build, add your desktop's private LAN IPv4 or Tailscale IPv4 address there (for example `192.168.4.20` or `100.64.0.10`), or use an `https://` URL. Otherwise the system blocks the request and the app shows a message that names this file.
+
+- `app/src/test/java/com/nest/companion/ApiTest.java` verifies model lists, actual expected chat and speech request paths/payloads, bearer headers, streaming boundaries, failures, cancellation, and private endpoint validation using JVM-controlled HTTP fixtures (external org.json 20240303 tested). 65 assertions passed. It runs as a JUnit test on the JVM (`./gradlew :app:testDebugUnitTest`).
+- Run `cd voice-server && python3 -m unittest -v test_server.py` for local HTTP/auth, validation, concurrency and worker-limit fixture tests. `setup.sh` runs actual neural synthesis as a separate self-test. Real Kokoro 0.7.0 HTTP synthesis on CPU also produced a valid 24 kHz WAV in the development environment; this is not a measurement on the TCL or your PC.
 - APK compiled against Android 34, v2/v3 signature verified, same certificate as the first preview. Version 0.1 was user-confirmed working on TCL; 0.2 physical device UI, voice playback, discovery and model inference have not yet been manually retested on the phone or desktop network.
 
 ## Credits and references

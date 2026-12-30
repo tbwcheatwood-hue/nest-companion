@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.nest.companion'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.nest.companion'
+        minSdk 26
+        targetSdk 34
+        versionCode 2
+        versionName '0.2.0'
+    }
+
+    signingConfigs {
+        release {
+            // The preview signing key is never stored in this repository.
+            // Set NEST_KEYSTORE, NEST_KEYSTORE_PASSWORD and optionally NEST_KEY_PASSWORD
+            // to sign a release build. Without them only debug builds are produced.
+            def keystore = System.getenv('NEST_KEYSTORE')
+            if (keystore) {
+                storeFile file(keystore)
+                storePassword System.getenv('NEST_KEYSTORE_PASSWORD')
+                keyAlias 'nest'
+                keyPassword System.getenv('NEST_KEY_PASSWORD') ?: System.getenv('NEST_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('NEST_KEYSTORE')) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.withType(Test).configureEach {
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    // Android provides org.json at runtime; the JVM unit tests need a copy.
+    testImplementation 'org.json:json:20240303'
+}

@@ -7,7 +7,8 @@ import ipaddress
 import json
 import os
 import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 VOICES = ("af_heart", "af_bella", "af_sarah", "am_michael", "am_adam", "bf_emma", "bm_george")
@@ -49,6 +50,35 @@ def load_engine(models):
         sf.write(result, audio, rate, format="WAV", subtype="PCM_16")
         return result.getvalue()
     return synthesize
+
+
+class VoiceServer(ThreadingHTTPServer):
+    """Threaded server with a fixed number of concurrent synthesis workers."""
+    daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 32
+
+    def __init__(self, address, handler, workers=2):
+        if workers < 1:
+            raise ValueError("workers must be at least 1")
+        self._slots = threading.BoundedSemaphore(workers)
+        super().__init__(address, handler)
+
+    def process_request(self, request, client_address):
+        # Wait for a free worker slot before starting a handler thread. While all
+        # workers are busy, extra connections wait in the kernel accept queue.
+        self._slots.acquire()
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
 
 
 def handler_for(synthesize, token):
@@ -107,18 +137,20 @@ def main():
     p.add_argument("--models", required=True)
     p.add_argument("--bind", default="127.0.0.1")
     p.add_argument("--port", default=8880, type=int)
+    p.add_argument("--workers", default=2, type=int, help="Concurrent requests to handle at once (1-8)")
     p.add_argument("--self-test", type=Path, help="Synthesize a short local WAV and exit")
     args = p.parse_args()
     if not private_bind(args.bind): p.error("Bind only to private LAN/Tailscale or loopback IPv4")
     if not 1024 <= args.port <= 65535: p.error("Port must be 1024–65535")
+    if not 1 <= args.workers <= 8: p.error("Workers must be 1–8")
     token = os.environ.get("NEST_VOICE_TOKEN", "")
     if not args.self_test and (len(token) < 24 or not token.isascii()): p.error("Set NEST_VOICE_TOKEN to a long random ASCII token")
     engine = load_engine(args.models)
     if args.self_test:
         args.self_test.write_bytes(engine("Hey there! It's good to see you. I'm Nest, your local AI companion.", "af_heart", 1.0))
         print("Local voice WAV generated:", args.self_test); return
-    http = HTTPServer((args.bind, args.port), handler_for(engine, token))
-    print(f"NEST voice ready: http://{args.bind}:{args.port}/v1 (token required)", flush=True)
+    http = VoiceServer((args.bind, args.port), handler_for(engine, token), workers=args.workers)
+    print(f"NEST voice ready: http://{args.bind}:{args.port}/v1 (token required, {args.workers} workers)", flush=True)
     try: http.serve_forever()
     except KeyboardInterrupt: pass
     finally: http.server_close()

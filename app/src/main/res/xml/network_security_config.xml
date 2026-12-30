@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- HTTPS is required everywhere by default. The app trusts only system CAs. -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Cleartext HTTP is allowed only for the hosts listed here.
+         Android cannot match IP ranges in this file, so add each desktop IP
+         or Tailscale IP you connect to with http://. HTTPS needs no entry. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <!-- Example LAN address from the README. Replace it with your desktop's private IPv4. -->
+        <domain includeSubdomains="false">192.168.1.100</domain>
+    </domain-config>
+</network-security-config>

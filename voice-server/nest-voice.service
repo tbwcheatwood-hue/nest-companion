@@ -1,0 +1,23 @@
+[Unit]
+Description=N.E.S.T. local Kokoro voice server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# install-service.sh writes the token and bind address to voice.env.
+EnvironmentFile=%h/.local/share/nest-voice/voice.env
+ExecStart=%h/.local/share/nest-voice/venv/bin/python @PROJECT_DIR@/voice-server/server.py --models %h/.local/share/nest-voice/models --bind ${NEST_VOICE_BIND} --port 8880 --workers 2
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=default.target
