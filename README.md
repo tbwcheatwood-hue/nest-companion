@@ -4,7 +4,7 @@ A native, local-first Android desk companion powered by your own computer. A war
 
 ## What changed in 0.2
 
-- An original animated visor with expressive irises, blinks, gaze following taps, eyebrows, cheek glows, a smile, and distinct thinking/listening/voicing/speaking/error states. Four palettes (Aurora, Ember, Moonstone, Orchid), reduced motion, and a full-screen Focus mode (long-press the face again to exit).
+- An original animated visor with expressive irises, blinks, gaze following taps, eyebrows, cheek glows, a smile, and distinct thinking/listening/voicing/speaking/error states. Four face styles (Visor, Owl, Fox, Cat) in **Voice / style**. Four palettes (Aurora, Ember, Moonstone, Orchid), reduced motion, and a full-screen Focus mode (long-press the face again to exit).
 - Local neural Kokoro speech via the included authenticated desktop server; seven character voice choices, preview, adjustable speaking pace. Offline Android TTS remains selectable, with installed English voices and pitch control. No silent fallback if the selected speech service fails.
 - Less robotic model instructions, while preserving the three existing provider profiles, model discovery, chat streaming, stop, offline speech recognition, and review-before-send.
 - Updated APK preserves `com.nest.companion`, prior profile settings and signing identity when upgrading from the original personal preview. Source builds using a different signature cannot update that preview in place.
