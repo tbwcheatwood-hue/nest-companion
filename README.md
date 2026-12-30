@@ -67,11 +67,25 @@ No embedded web UI, automatic shell execution, camera streams, or manipulative a
 This is a standard Gradle Android project. Use JDK 17 and an Android SDK with platform 35 (set `ANDROID_HOME` or `ANDROID_SDK_ROOT`).
 
 ```bash
-./gradlew :app:assembleDebug          # debug APK in app/build/outputs/apk/debug/
+./gradlew :app:assembleDebug          # debug APK: app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleRelease        # signed release APK: app/build/outputs/apk/release/app-release.apk
 ./gradlew :app:testDebugUnitTest      # ApiClient tests
 ```
 
-For a signed release, set `NEST_KEYSTORE` (a keystore whose key alias is `nest`), `NEST_KEYSTORE_PASSWORD` and optionally `NEST_KEY_PASSWORD`, then run `./gradlew :app:assembleRelease`. The preview signing key is not included in the repository. Never commit keys or credentials. Use your existing signing identity to distribute upgrades. GitHub Actions (`.github/workflows/ci.yml`) builds the debug APK, runs the Android unit tests and runs the voice server tests on every push and pull request.
+**Download the installable APK:** open the latest green CI run on GitHub under **Actions**, then download the artifact **`nest-release-apk`**. The zip contains `app-release.apk`. Install it over the existing app to keep settings and data. A release build upgrades an existing install only when it uses the same preview signing key (same certificate) and the same or higher `versionCode`.
+
+**Signing and repository secrets:** the preview signing key is not included in the repository. CI signs `app-release.apk` with the real preview key from these repository secrets (Settings → Secrets and variables → Actions):
+
+- `NEST_KEYSTORE_BASE64` (required): `base64 -w0 nest-preview.jks` of the preview keystore, whose key alias is `nest`.
+- `NEST_KEYSTORE_PASSWORD` (required): the keystore password.
+- `NEST_KEY_PASSWORD` (optional): the key password; defaults to `NEST_KEYSTORE_PASSWORD`.
+- `NEST_CERT_SHA256` (optional): the expected signer certificate SHA-256. When set, CI fails if the APK signer does not match.
+
+CI fails, and uploads no APK, if a required secret is missing, the keystore has no alias `nest`, the password is wrong, or the APK has no valid signature. Never commit keys or credentials.
+
+For a local signed release, set `NEST_KEYSTORE` (path to the keystore, alias `nest`), `NEST_KEYSTORE_PASSWORD` and optionally `NEST_KEY_PASSWORD`, then run `./gradlew :app:assembleRelease`. The output is `app/build/outputs/apk/release/app-release.apk`.
+
+GitHub Actions (`.github/workflows/ci.yml`) builds and signs the release APK, runs the Android unit tests and the voice server tests on every push and pull request, and uploads the signed APK as `nest-release-apk`.
 
 **Cleartext HTTP allowlist:** Android's network security config cannot match IP ranges, so the app denies unencrypted HTTP by default and permits it only for the hosts listed in `app/src/main/res/xml/network_security_config.xml`. The file ships with the example address `192.168.1.100`. Before you build, add your desktop's private LAN IPv4 or Tailscale IPv4 address there (for example `192.168.4.20` or `100.64.0.10`), or use an `https://` URL. Otherwise the system blocks the request and the app shows a message that names this file.
 
